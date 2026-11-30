@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>X-VC Studio</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <svg viewBox="0 0 24 24" class="logo" aria-hidden="true"><path d="M3 12h2M7 8v8M11 5v14M15 8v8M19 11v2M21 12h0" /></svg>
+    <span>X-VC Studio</span>
+  </div>
+  <div class="sys" id="sys"><span class="dot loading"></span><span id="sysText">Loading model…</span></div>
+</header>
+
+<main class="layout">
+  <!-- Target voice -->
+  <section class="panel voices">
+    <div class="panel-head">
+      <h2>Target voice</h2>
+      <p class="hint">The voice you'll sound like. 20–30 s of clean speech from one person works best; only the first 30 s are used.</p>
+    </div>
+    <div class="actions">
+      <label class="btn">
+        <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Upload
+        <input type="file" accept="audio/*,video/*" id="voiceFile" hidden>
+      </label>
+      <button class="btn" data-record="voice"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Record</span></button>
+    </div>
+    <ul class="voice-list" id="voiceList"></ul>
+  </section>
+
+  <section class="panel work">
+    <nav class="tabs" role="tablist">
+      <button role="tab" class="tab active" data-tab="convert">Convert a file</button>
+      <button role="tab" class="tab" data-tab="live">Live mic <span class="live-badge" id="liveBadge" hidden>On</span></button>
+    </nav>
+
+    <!-- Convert -->
+    <div class="tab-body" id="tab-convert">
+      <div class="drop" id="drop">
+        <input type="file" accept="audio/*,video/*" id="sourceFile" hidden>
+        <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>
+        <div><strong>Drop your audio or video here</strong> or <button class="link" id="browse">browse</button></div>
+        <div class="hint">Any format ffmpeg reads: wav, mp3, m4a, mp4, webm… Video keeps its picture.</div>
+        <div class="or">or</div>
+        <button class="btn" data-record="source"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>Record with your mic</span></button>
+      </div>
+
+      <div class="field">
+        <label for="sourceSel">Your audio</label>
+        <div class="row">
+          <select id="sourceSel"></select>
+          <button class="icon-btn" id="delSource" title="Delete this audio"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+        </div>
+        <audio id="sourcePlayer" controls preload="none"></audio>
+      </div>
+
+      <div class="field">
+        <label>Mode</label>
+        <div class="seg" id="mode">
+          <button data-v="auto" class="on">Auto<small>best for each file</small></button>
+          <button data-v="offline">Offline<small>top quality, ≤ 30 s</small></button>
+          <button data-v="stream">Streaming<small>any length</small></button>
+        </div>
+      </div>
+
+      <div class="convert-row">
+        <div class="to" id="convertTo">Pick a target voice</div>
+        <button class="btn primary" id="convertBtn">Convert</button>
+      </div>
+      <div class="progress" id="progress" hidden><div></div></div>
+      <div class="msg" id="convertMsg"></div>
+
+      <h3>Results</h3>
+      <ul class="files" id="results"></ul>
+    </div>
+
+    <!-- Live -->
+    <div class="tab-body" id="tab-live" hidden>
+      <div class="live-card" id="liveCard">
+        <div class="live-main">
+          <div>
+            <div class="live-state" id="liveState">Off</div>
+            <div class="hint" id="liveSub">Speak into your mic and every app that uses <b>XVC_Virtual_Mic</b> hears the converted voice.</div>
+          </div>
+          <button class="btn power" id="liveBtn">Turn on</button>
+        </div>
+        <div class="grid2">
+          <div class="field"><label for="inputSel">Your microphone</label><select id="inputSel"></select></div>
+          <div class="field"><label for="presetSel">Delay</label>
+            <select id="presetSel">
+              <option value="low_latency">Low latency · about 0.5 s</option>
+              <option value="smooth">Smoother · about 0.7 s</option>
+            </select>
+          </div>
+        </div>
+        <div class="voice-chip">Voice: <b id="liveVoice">—</b></div>
+
+        <div class="meters" id="meters">
+          <div class="meter"><span>Mic in</span><div class="bar"><i id="mIn"></i></div></div>
+          <div class="meter"><span>Voice out</span><div class="bar"><i id="mOut"></i></div></div>
+          <div class="stats" id="liveStats"></div>
+        </div>
+
+        <div class="live-tools">
+          <label class="toggle"><input type="checkbox" id="monitorChk"><span></span>Hear the output <small>(headphones only)</small></label>
+          <button class="btn rec" id="liveRec" disabled><i class="rec-dot"></i><span>Record</span></button>
+        </div>
+      </div>
+
+      <ol class="steps">
+        <li>Pick a target voice on the left and turn the live mic on.</li>
+        <li>In Google Meet, Zoom or Discord choose <b>XVC_Virtual_Mic</b> as the microphone.</li>
+        <li>Wear headphones so other people's voices don't leak into your mic.</li>
+      </ol>
+
+      <h3>Live recordings</h3>
+      <ul class="files" id="recordings"></ul>
+    </div>
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>

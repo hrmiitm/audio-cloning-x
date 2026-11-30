@@ -1,178 +1,80 @@
-# X-VC
+# X-VC: voice conversion on your own computer
 
-[![arXiv](https://img.shields.io/badge/arXiv-2604.12456-b31b1b.svg)](https://arxiv.org/abs/2604.12456)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-Model-FFD21E?logo=huggingface&logoColor=yellow)](https://huggingface.co/chenxie95/X-VC)
-[![Demo Page](https://img.shields.io/badge/Demo-Project%20Page-blue)](https://x-vc.github.io)
-[![Online Demo](https://img.shields.io/badge/Demo-Online%20Demo-green)](https://x-vc.sjtuxlance.com)
+Make any recording, video or live mic sound like another person's voice, using
+[X-VC](https://arxiv.org/abs/2604.12456). Runs locally on an NVIDIA GPU (6 GB is enough).
+The original project README is kept in [README.backup.md](README.backup.md).
 
-Official code release for **X-VC: Zero-shot Streaming Voice Conversion in Codec Space**.
+## 1. Install
 
-![X-VC overview](figures/overview.png)
-
-## Online Demo
-
-You may visit our real-time voice conversion system on the [online demo page](https://x-vc.sjtuxlance.com). First, choose a preset **target voice** or upload/record your own reference audio, then use the preview player to check the target voice. Click **Start Stream** to start real-time conversion. After speaking, click **Stop** to end the session; the saved input and converted output audio will appear in the **Saved Audio** section for playback. Please use headphones for a better experience, and report any issues you encounter.
-
-![Online Demo](figures/demo.png)
-
-## Environment Setup
-
-### 1. Clone
+Needs Linux with PipeWire, `ffmpeg`, and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/Jerrister/X-VC.git
-cd X-VC
+sudo dnf install ffmpeg pulseaudio-utils      # Ubuntu: sudo apt install ffmpeg pulseaudio-utils
+uv venv --python 3.10
+uv pip install -r requirements.txt
 ```
 
-### 2. Create conda environment and install dependencies
+Download the models:
 
 ```bash
-conda create -n xvc python=3.10 -y
-conda activate xvc
-pip install -U pip
-pip install -r requirements.txt
+uv run hf download chenxie95/X-VC xvc.pt --local-dir ckpts
+git clone https://www.modelscope.cn/iic/speech_eres2net_sv_en_voxceleb_16k.git pretrained/speech_eres2net_sv_en_voxceleb_16k
 ```
 
-### 3. Prepare pretrained models
+The Whisper tokenizer (`zai-org/glm-4-voice-tokenizer`) downloads by itself on the first run.
 
-Prepare:
-- [GLM-4-Voice-Tokenizer](https://huggingface.co/zai-org/glm-4-voice-tokenizer) (for semantic tokenization)
-- [ERes2Net speaker encoder](https://modelscope.cn/models/iic/speech_eres2net_sv_en_voxceleb_16k) (for speaker feature extraction)
-
-Then set paths in [`configs/xvc.yaml`](configs/xvc.yaml), especially:
-- `model.generator.semantic_encoder.encoder.from_pretrained`
-- `model.generator.semantic_encoder.cfg`
-- `model.generator.speaker_encoder.pretrained_dir`
-
-### 4. Prepare checkpoints
-
-Put [X-VC checkpoints](https://huggingface.co/chenxie95/X-VC) under `ckpts/`, for example:
-
-```text
-ckpts/
-  xvc.pt
-```
-
-## Inference
-
-### Single-pair Inference
-
-Use [`scripts/infer_single.sh`](scripts/infer_single.sh).
+## 2. Web app (everything in one place)
 
 ```bash
-bash scripts/infer_single.sh
+uv run python -m webapp
 ```
 
-Key arguments in this script:
-- `current=0` for offline inference.
-- `current>0` for streaming inference.
-- `chunk/current/future/smooth` control streaming behavior.
+Open <http://127.0.0.1:7860>. On the left, pick, upload or record the **target voice**. On the right:
 
-Outputs are saved under `save_dir` (default: `outputs/xvc_single`).
+- **Convert a file:** upload or record your audio (video works too and keeps its picture), press
+  **Convert**, then play or download the result.
+- **Live mic:** turn it on, then choose **XVC_Virtual_Mic** as the microphone in Google Meet,
+  Zoom or Discord. You can record the session and listen to the output (with headphones).
 
-### Batch Offline Inference (SeedTTS-eval as example)
-
-Use [`scripts/batch_infer_seedtts_offline.sh`](scripts/batch_infer_seedtts_offline.sh).
+## 3. Convert a file from the command line
 
 ```bash
-bash scripts/batch_infer_seedtts_offline.sh
+uv run python -m bins.infer_single --config configs/xvc.yaml --ckpt ckpts/xvc.pt --device 0 \
+  --source_wav_path my_speech.wav --target_wav_path target_voice.wav \
+  --save_dir outputs/my_test --current 0
 ```
 
-This script reports:
-- `saved_dir`
-- `total_rtf`
+The result is `outputs/my_test/target_voice_my_speech_offline.wav`.
 
-### Batch Streaming Inference (SeedTTS-eval as example)
+- `--source_wav_path` is your speech (the words to keep).
+- `--target_wav_path` is the voice to sound like.
 
-Use [`scripts/batch_infer_seedtts_stream.sh`](scripts/batch_infer_seedtts_stream.sh).
+`--current 0` is offline mode: the best quality, for sources up to 30 s. For longer audio,
+replace it with `--current 480 --chunk 2400 --future 160 --smooth 80`.
+
+## 4. Virtual mic from the command line
 
 ```bash
-bash scripts/batch_infer_seedtts_stream.sh
+scripts/virtual_mic.sh start target_voice.wav   # runs in the background
+scripts/virtual_mic.sh status
+scripts/virtual_mic.sh stop
 ```
 
-This script reports:
-- `saved_dir`
-- `avg_latency_ms`
+Then choose **XVC_Virtual_Mic** in your call app. Run either this or the web app, not both: each
+one loads the model onto the GPU.
 
-## Training
+## Tips
 
-### Step 1: Prepare pretrained dependencies
+- **Target voice:** 20–30 s of clean speech from one person, with no music or echo. Longer
+  doesn't sound better, and it slows down the live mic.
+- **Delay:** the live mic lags about 0.5 s behind you (0.7 s on the "Smoother" setting).
+- **Memory:** about 2.6 GB of RAM and 2.5–3.1 GB of GPU memory.
 
-Before training, prepare the required pretrained dependencies:
-- [SAC pretrained checkpoint(s)](https://huggingface.co/Soul-AILab/SAC-16k-62_5Hz) (for model initialization)
+## Credits
 
-Then set corresponding paths in [`configs/xvc.yaml`](configs/xvc.yaml), especially:
-- `model.generator.checkpoint`
-- `model.discriminator.checkpoint`
-
-### Step 2: Prepare training data
-
-Organize your training/validation data in JSONL format and set:
-- `datasets.train`
-- `datasets.val`
-
-in [`configs/xvc.yaml`](configs/xvc.yaml).
-
-### Step 3: Modify training configs
-
-You can adjust training behavior in:
-- [`configs/xvc.yaml`](configs/xvc.yaml) (main training config)
-- [`configs/ds_stage2.json`](configs/ds_stage2.json) (DeepSpeed config)
-
-### Step 4: Start training
-
-Use [`scripts/train.sh`](scripts/train.sh).
-
-```bash
-bash scripts/train.sh
-```
-
-Notes:
-- Default training engine is DeepSpeed (`configs/ds_stage2.json`).
-- Main experiment config is `configs/xvc.yaml`.
-- Set your `WANDB_API_KEY` in `scripts/train.sh` before running if you use wandb logging.
-
-## Data Format
-
-Training config points to JSONL files in `configs/xvc.yaml`:
-- `datasets.train`
-- `datasets.val`
-
-Each JSONL line should be a JSON object.
-
-Required fields:
-- `target_utt`
-- `source_wav_path`
-- `target_wav_path`
-
-Optional field:
-- `source_utt`
-
-Minimal example:
-
-```json
-{"source_utt":"utt_0001","source_wav_path":"<path_to_source>","target_utt":"utt_0002","target_wav_path":"<path_to_target>"}
-```
-
-## Acknowledgements
-
-This codebase builds upon open-source components from [SAC](https://github.com/Soul-AILab/SAC) and the broader audio generation ecosystem.
-
-## Citation
-
-If you find our work useful in your research, please consider citing:
-
-```bibtex
-@misc{zheng2026xvczeroshotstreamingvoice,
-      title={X-VC: Zero-shot Streaming Voice Conversion in Codec Space}, 
-      author={Qixi Zheng and Yuxiang Zhao and Tianrui Wang and Wenxi Chen and Kele Xu and Yikang Li and Qinyuan Chen and Xipeng Qiu and Kai Yu and Xie Chen},
-      year={2026},
-      eprint={2604.12456},
-      archivePrefix={arXiv},
-      primaryClass={eess.AS},
-      url={https://arxiv.org/abs/2604.12456},
-}
-```
-## License
-
-This project is licensed under the MIT License.
+The model and the original training and inference code come from
+[X-VC](https://github.com/Jerrister/X-VC) ([paper](https://arxiv.org/abs/2604.12456)); see
+[LICENSE](LICENSE). This repo adds the web app ([webapp/](webapp/)), the real-time engine
+([bins/live_engine.py](bins/live_engine.py)), the virtual mic
+([scripts/virtual_mic.sh](scripts/virtual_mic.sh)) and lower-RAM checkpoint loading.
+Only convert voices you have permission to use.

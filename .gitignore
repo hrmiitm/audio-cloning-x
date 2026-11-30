@@ -49,3 +49,9 @@ pretrained/
 # Keep folder placeholders if needed
 !data/.gitkeep
 !pretrained/.gitkeep
+
+# Personal voice recordings and downloads at the repo root
+/*.wav
+/*.mp3
+/*.webm
+/*.part
