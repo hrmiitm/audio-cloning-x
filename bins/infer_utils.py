@@ -39,9 +39,15 @@ def load_pair_as_tensors(
     mask_target_condition: bool,
 ):
     source_wav_np = process_audio(source_wav_path, cfg, latent_hop_length)
-    target_wav_np = process_audio(target_wav_path, cfg, latent_hop_length)
-
     source_wav = torch.from_numpy(source_wav_np).unsqueeze(0).unsqueeze(1).float().to(device)
+    target_wav, target_wav_cond = load_target_as_tensors(
+        target_wav_path, cfg, device, latent_hop_length, mask_target_condition
+    )
+    return source_wav, target_wav, target_wav_cond
+
+
+def load_target_as_tensors(target_wav_path, cfg, device, latent_hop_length, mask_target_condition):
+    target_wav_np = process_audio(target_wav_path, cfg, latent_hop_length)
     target_wav = torch.from_numpy(target_wav_np).unsqueeze(0).unsqueeze(1).float().to(device)
 
     if mask_target_condition:
@@ -51,7 +57,7 @@ def load_pair_as_tensors(
     else:
         target_wav_cond = target_wav
 
-    return source_wav, target_wav, target_wav_cond
+    return target_wav, target_wav_cond
 
 
 def _required(mod, name: str):

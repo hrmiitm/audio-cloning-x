@@ -21,7 +21,6 @@ LIVE_PRESETS = {
     "smooth": dict(chunk=2400, current=480, future=0, smooth=80),        # ~0.7 s delay, fewer seams
 }
 FILE_STREAM_SETTINGS = dict(chunk=2400, current=480, future=160, smooth=80)  # best streaming quality for files
-OFFLINE_MAX_SECONDS = 30.0  # offline mode fails on longer sources (semantic encoder window)
 
 
 @dataclass

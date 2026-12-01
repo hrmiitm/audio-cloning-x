@@ -33,6 +33,8 @@ Open <http://127.0.0.1:7860>. On the left, pick, upload or record the **target v
 
 - **Convert a file:** upload or record your audio (video works too and keeps its picture), press
   **Convert**, then play or download the result.
+- **File modes.** **Auto** uses **Offline** when the live mic is off and **Streaming** when it is
+  on. **Offline** handles long files and is the best choice for smooth speech.
 - **Live mic:** turn it on, then choose **XVC_Virtual_Mic** as the microphone in Google Meet,
   Zoom or Discord. You can record the session and listen to the output (with headphones).
 
@@ -49,8 +51,20 @@ The result is `outputs/my_test/target_voice_my_speech_offline.wav`.
 - `--source_wav_path` is your speech (the words to keep).
 - `--target_wav_path` is the voice to sound like.
 
-`--current 0` is offline mode: the best quality, for sources up to 30 s. For longer audio,
-replace it with `--current 480 --chunk 2400 --future 160 --smooth 80`.
+`--current 0` uses offline conversion for both short and long files. To explicitly use
+streaming, pass `--current 480 --chunk 2400 --future 160 --smooth 80`.
+
+### Brief dips or jarring syllables in cloned audio
+
+The file streaming preset joins separate model outputs every 480 ms. If an 80 ms crossfade lands
+inside a word, the two versions of the syllable can partially cancel and briefly lower its volume.
+
+Reconvert the original file using **Offline**, **Auto** with the live mic off, or `--current 0`
+in the CLI. Offline runs one model pass for clips up to 30 s. For longer files it renders roughly
+16–20 s sections with extra speech context and crossfades at the quietest nearby points. The
+speech encoder limits each pass to 30 s, so a video several minutes long is processed in sections.
+This keeps GPU memory bounded and preserves the original audio timing. Streaming uses short
+windows to keep the live mic responsive.
 
 ## 4. Virtual mic from the command line
 

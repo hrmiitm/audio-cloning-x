@@ -13,8 +13,8 @@ def inference_factory(cfg, args_dict):
     return model
 
 
-def process_audio(wav_path: str, cfg, hop_length: int):
-    """Return wav_in (np.float32), already hp-filtered & padded to hop multiple."""
+def process_audio(wav_path: str, cfg, hop_length: int = 1):
+    """Load and high-pass filter audio as float32, with optional hop padding."""
     wav = load_audio(
         wav_path,
         sampling_rate=cfg["sample_rate"],

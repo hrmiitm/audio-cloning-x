@@ -130,7 +130,7 @@ class Backend:
         return self.torch.from_numpy(w).float().view(1, 1, -1).to(self.dev)
 
     def conditions(self, voice_path: Path):
-        """(target_wav, speaker_condition, frame_condition), cached for the last few voices."""
+        """Speaker and frame conditions, cached for the last few voices."""
         key = (str(voice_path), voice_path.stat().st_mtime)
         if key in self.cond_cache:
             self.cond_cache.move_to_end(key)
@@ -139,7 +139,7 @@ class Backend:
         tgt = self.wav_tensor(voice_path)[..., : int(REF_SECONDS * SR)]
         with self.gpu:
             spk, frm = precompute_conditions(self.model, tgt, tgt)
-        self.cond_cache[key] = (tgt, spk, frm)
+        self.cond_cache[key] = (spk, frm)
         while len(self.cond_cache) > 3:
             self.cond_cache.popitem(last=False)
         return self.cond_cache[key]
@@ -226,27 +226,26 @@ class Backend:
         return job
 
     def _convert(self, job, src, voice, mode):
-        from bins.infer_utils import run_offline
-        from bins.live_engine import FILE_STREAM_SETTINGS, OFFLINE_MAX_SECONDS, LiveParams, stream_convert_array
+        from bins.file_inference import convert_offline_array
+        from bins.live_engine import FILE_STREAM_SETTINGS, LiveParams, stream_convert_array
+        from models.codec.sac.utils import process_audio
         torch = self.torch
         try:
             t0 = time.time()
-            tgt, spk, frm = self.conditions(voice)
-            dur = sf.info(str(src)).frames / SR
+            spk, frm = self.conditions(voice)
             if mode == "auto":
-                mode = "offline" if dur <= OFFLINE_MAX_SECONDS and not (self.live and self.live.running()) else "stream"
-            if mode == "offline" and dur > OFFLINE_MAX_SECONDS:
-                raise ValueError(f"offline mode supports up to {int(OFFLINE_MAX_SECONDS)} s; use auto or streaming")
+                mode = "stream" if self.live and self.live.running() else "offline"
+            convert_window = self.window_converter(spk, frm)
+
+            def progress(fraction):
+                self.jobs[job].update(progress=fraction)
+
             if mode == "offline":
-                src_t = self.wav_tensor(src)
-                with self.gpu, torch.inference_mode():
-                    y = run_offline(self.model, src_t, tgt, tgt)[0, 0].float().cpu().numpy()
-                del src_t
+                wav = process_audio(str(src), self.cfg)
+                y = convert_offline_array(convert_window, wav, SR, 1280, progress=progress)
             else:
-                from models.codec.sac.utils import process_audio
                 wav = process_audio(str(src), self.cfg, 1280)
-                y = stream_convert_array(self.window_converter(spk, frm), wav, LiveParams(**FILE_STREAM_SETTINGS),
-                                         progress=lambda f: self.jobs[job].update(progress=f))
+                y = stream_convert_array(convert_window, wav, LiveParams(**FILE_STREAM_SETTINGS), progress=progress)
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
             src_meta_p = src.with_suffix(".json")
@@ -323,7 +322,7 @@ class Backend:
             if input_device not in {d["name"] for d in devs}:
                 raise ValueError("choose a real microphone")
             voice = self.voice_path(voice_rel)
-            _, spk, frm = self.conditions(voice)
+            spk, frm = self.conditions(voice)
             params = LiveParams(**LIVE_PRESETS.get(preset, LIVE_PRESETS["low_latency"]))
             convert = self.window_converter(spk, frm)
             hist, cur, sm, fut = params.lengths()
